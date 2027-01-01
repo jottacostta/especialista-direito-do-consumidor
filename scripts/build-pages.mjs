@@ -34,7 +34,7 @@ export async function buildPages({ outDir = DIST_DIR, reportFile = REPORT_FILE }
   await mkdir(dataDir, { recursive: true });
   await mkdir(testsDir, { recursive: true });
 
-  for (const name of ["index.html", "styles.css", "app.js", "guide-core.js"]) {
+  for (const name of ["index.html", "styles.css", "app.js", "guide-core.js", "jcsolutions-logo-transparent.png"]) {
     await cp(path.join(PUBLIC_DIR, name), path.join(target, name));
   }
   for (const name of ["index.html", "styles.css", "app.js"]) {
