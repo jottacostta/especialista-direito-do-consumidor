@@ -1,4 +1,4 @@
-import { filterRules, validateGuideBundle } from "./guide-core.js";
+import { filterRules, validateGuideBundle, verificationFreshness } from "./guide-core.js";
 
 const state = { bundle: null, category: "", query: "" };
 const searchForm = document.querySelector("#search-form");
@@ -25,7 +25,9 @@ function formatDate(isoDate) {
 }
 
 function showLaw(law) {
-  lawStatus.textContent = `Marcado como ${law.status} no catálogo · verificado em ${formatDate(law.verification_date)}`;
+  const { reviewDue } = verificationFreshness(law.verification_date);
+  lawStatus.textContent = `Marcado como ${law.status} no catálogo · verificado em ${formatDate(law.verification_date)}`
+    + (reviewDue ? " · Revisão editorial pendente: confirme o texto oficial." : "");
   lawLink.hidden = true;
   if (law.official_source_url && new URL(law.official_source_url).protocol === "https:") {
     lawLink.href = law.official_source_url;
