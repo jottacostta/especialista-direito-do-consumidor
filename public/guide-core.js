@@ -19,20 +19,40 @@ const SEARCH_ALIASES = Object.freeze({
 });
 
 function isIsoDate(value) {
-  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value) || value.startsWith("0000-")) return false;
   const parsed = new Date(`${value}T00:00:00.000Z`);
   return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
 }
 
-function isHttpsUrl(value, allowEmpty = false) {
+// A lista é editorial e se limita aos portais que sustentam o registro
+// federal do CDC no catálogo atual. Não prova vigência, nem segue redirecionamentos.
+const CDC_OFFICIAL_HOSTS = new Set(["www.planalto.gov.br", "www2.camara.leg.br"]);
+const REVIEW_INTERVAL_DAYS = 90;
+
+function isOfficialHttpsUrl(value, allowEmpty = false) {
   if (allowEmpty && value === "") return true;
-  if (typeof value !== "string" || /\s/.test(value)) return false;
+  if (typeof value !== "string" || !/^https:\/\//i.test(value) || /[\s\u0000-\u001f\u007f\\]/u.test(value)) return false;
   try {
     const parsed = new URL(value);
-    return parsed.protocol === "https:" && Boolean(parsed.hostname);
+    return parsed.protocol === "https:" && CDC_OFFICIAL_HOSTS.has(parsed.hostname)
+      && !parsed.username && !parsed.password && !parsed.port;
   } catch {
     return false;
   }
+}
+
+// Prazo de revisão editorial, não de vigência da lei. Data em UTC para
+// manter o critério determinístico entre o CI e a consulta no navegador.
+export function verificationFreshness(verificationDate, now = new Date()) {
+  if (!isIsoDate(verificationDate) || !(now instanceof Date) || !Number.isFinite(now.getTime())) {
+    throw new Error("A data de verificação do registro do CDC está ausente ou inválida.");
+  }
+  const today = now.toISOString().slice(0, 10);
+  const ageDays = (Date.parse(today) - Date.parse(verificationDate)) / 86400000;
+  if (ageDays < 0) {
+    throw new Error("A data de verificação do registro do CDC está no futuro.");
+  }
+  return { ageDays, reviewDue: ageDays >= REVIEW_INTERVAL_DAYS };
 }
 
 export function validateRules(rules) {
@@ -71,7 +91,7 @@ export function validateRules(rules) {
   return rules;
 }
 
-export function validateGuideBundle(bundle) {
+export function validateGuideBundle(bundle, { now = new Date() } = {}) {
   if (!bundle || typeof bundle !== "object" || Array.isArray(bundle)) {
     throw new Error("O bundle estático do CDC é inválido.");
   }
@@ -85,18 +105,16 @@ export function validateGuideBundle(bundle) {
   if (typeof law.title !== "string" || !law.title.trim()) {
     throw new Error("O registro do CDC não contém título legível.");
   }
-  if (!isIsoDate(law.verification_date)) {
-    throw new Error("A data de verificação do registro do CDC está ausente ou inválida.");
+  verificationFreshness(law.verification_date, now);
+  if (!isOfficialHttpsUrl(law.official_source_url)) {
+    throw new Error("O registro do CDC não contém uma fonte oficial HTTPS de um portal autorizado.");
   }
-  if (!isHttpsUrl(law.official_source_url)) {
-    throw new Error("O registro do CDC não contém uma fonte oficial HTTPS válida.");
-  }
-  if (!isHttpsUrl(law.status_basis_url || "", true)) {
-    throw new Error("A fonte que fundamenta o status do CDC não é HTTPS válida.");
+  if (!isOfficialHttpsUrl(law.status_basis_url ?? "", true)) {
+    throw new Error("A fonte que fundamenta o status do CDC não pertence a um portal oficial HTTPS autorizado.");
   }
   if (!Array.isArray(law.related_source_urls)
-    || !law.related_source_urls.every((url) => isHttpsUrl(url))) {
-    throw new Error("Há uma fonte complementar inválida no registro do CDC.");
+    || !law.related_source_urls.every((url) => isOfficialHttpsUrl(url))) {
+    throw new Error("Há uma fonte complementar inválida ou fora dos portais oficiais HTTPS autorizados no registro do CDC.");
   }
   validateRules(bundle.rules);
   if (bundle.total_rules !== bundle.rules.length) {
