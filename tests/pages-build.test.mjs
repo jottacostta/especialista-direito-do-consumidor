@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -37,6 +38,11 @@ export const cases = [
         const appHtml = await readFile(path.join(outDir, "index.html"), "utf8");
         assert.match(appHtml, /\.\/styles\.css/);
         assert.match(appHtml, /\.\/app\.js/);
+        assert.match(appHtml, /src="\.\/jcsolutions-logo-transparent\.png" alt="JCSOLUTIONS"/);
+        assert.match(appHtml, /Sem armazenamento de consultas · Sem decisão automatizada/);
+        const logo = await readFile(path.join(outDir, "jcsolutions-logo-transparent.png"));
+        assert.equal(logo[25], 6); // PNG RGBA
+        assert.equal(createHash("sha256").update(logo).digest("hex"), "d841f29a8fb933d9680c383f487c6e862822953ce55f735467e34071ef142ae4");
         const bundle = JSON.parse(await readFile(path.join(outDir, "data", "cdc-guide.json"), "utf8"));
         assert.equal(bundle.law.status, "vigente");
         assert.equal(bundle.rules.length, 6);
